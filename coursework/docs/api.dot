@@ -1,0 +1,5 @@
+digraph A {
+graph [rankdir=TB,pad=.2];node [shape=box,fontname="DejaVu Sans",style="rounded,filled",fillcolor="#e7f2eb"];
+browser[label="Браузер"];auth[label="Регистрация и вход"];files[label="Каталог и операции с файлами"];session[label="Проверка сессии"];db[label="SQLite"];
+browser -> auth;browser -> files;files -> session;session -> db;auth -> db;
+}

@@ -1,0 +1,59 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Полка · Файлы</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ed;color:#173c36;font:16px/1.5 system-ui,sans-serif}header{border-bottom:1px solid #bec9bf;padding:18px max(5vw,20px);display:flex;align-items:center;justify-content:space-between}strong{font: bold 32px Georgia}main{max-width:980px;margin:6vh auto;padding:0 20px}h1{font:normal clamp(38px,6vw,66px)/1.1 Georgia;margin:0 0 24px}button,.action,input{font:inherit;border:1px solid #9faea1;border-radius:6px;padding:8px 13px;background:white;color:#173c36}button,.action{cursor:pointer}.primary{background:#205746;color:white;border-color:#205746}label{display:block;margin:10px 0}form input{width:100%;margin-top:4px}form{max-width:420px;padding:28px;background:#fff;border:1px solid #c5cec5;border-radius:12px}.bar,.actions,nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar{justify-content:space-between;margin-bottom:20px}.row{display:flex;align-items:center;justify-content:space-between;padding:18px 12px;border-top:1px solid #ccd3ca;gap:12px}.row b{overflow-wrap:anywhere}.meta,small{color:#526a5c;display:block}.action{text-decoration:none}nav{margin:20px 0}button:disabled{opacity:.5;cursor:default}#msg{min-height:24px;color:#614324}[hidden]{display:none!important}#query{width:min(360px,100%)}@media(max-width:650px){.row{align-items:flex-start;flex-direction:column}.actions>*{font-size:14px}.bar input{width:100%}}
+</style>
+<header><strong>Полка</strong><button id="leave" hidden>Выйти</button></header><main>
+<section id="auth"><h1 id="heading">Вход в хранилище</h1><form id="credentials"><label>Логин<input name="login" required autocomplete="username"></label><label>Пароль<input name="password" type="password" required autocomplete="current-password"></label><button class="primary" id="submit">Войти</button> <button type="button" id="switcher">Регистрация</button></form></section>
+<section id="vault" hidden><h1>Мои файлы</h1><div class="bar"><input id="query" type="search" aria-label="Поиск по имени" placeholder="Поиск по имени"><button class="primary" id="pick">Загрузить файл</button><input id="picker" hidden type="file"></div><small>До 5 МиБ на файл</small><p id="count"></p><div id="rows"></div><nav><button id="prev">Назад</button><span id="pageLabel"></span><button id="next">Далее</button></nav></section><p role="status" id="msg"></p></main>
+<script>
+const el = id => document.getElementById(id);
+let registering = false, page = 1, revision = 0;
+async function api(path, method='GET', data) {
+  const options = {method};
+  if(data instanceof FormData) options.body=data;
+  else if(data) {options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(data)}
+  const response=await fetch('/api/'+path,options);
+  if(!response.ok){const error=await response.json();throw Object.assign(new Error(typeof error.detail==='string'?error.detail:'Проверьте поля формы'),{status:response.status})}
+  return response.json();
+}
+function feedback(message){el('msg').textContent=message}
+function showVault(open){el('auth').hidden=open;el('vault').hidden=!open;el('leave').hidden=!open}
+function mode(create){
+  registering=create;
+  el('heading').textContent=create?'Регистрация':'Вход в хранилище';
+  el('submit').textContent=create?'Создать аккаунт':'Войти';
+  el('switcher').textContent=create?'Ко входу':'Регистрация';
+  el('credentials').password.autocomplete=create?'new-password':'current-password';
+}
+function action(text, handler){const b=document.createElement('button');b.textContent=text;b.onclick=async()=>{try{await handler()}catch(e){feedback(e.message)}};return b}
+async function refresh(){
+  const ticket=++revision;
+  const data=await api('files?'+new URLSearchParams({q:el('query').value,page}));
+  if(ticket!==revision)return;
+  page=data.page;
+  el('count').textContent='Найдено файлов: '+data.total;
+  el('rows').replaceChildren();el('prev').disabled=page===1;el('next').disabled=page*10>=data.total;
+  el('pageLabel').textContent='Страница '+page;
+  for(const item of data.items){
+    const row=document.createElement('div'), info=document.createElement('div'), title=document.createElement('b'), meta=document.createElement('small'), actions=document.createElement('div');
+    row.className='row';actions.className='actions';title.textContent=item.name;
+    meta.textContent=item.size+' Б · '+item.uploaded+' UTC';info.append(title,meta);
+    const path='files/'+item.id, link=document.createElement('a');link.textContent='Скачать';link.className='action';link.href='/api/'+path;
+    actions.append(link,action('Переименовать',async()=>{const name=prompt('Новое имя файла',item.name);if(name){await api(path,'PATCH',{name});await refresh();feedback('Имя сохранено')}}),
+      action('Удалить',async()=>{if(confirm('Удалить «'+item.name+'»?')){await api(path,'DELETE');await refresh();feedback('Файл удалён')}}));
+    row.append(info,actions);el('rows').append(row);
+  }
+  showVault(true);
+}
+function reload(){refresh().catch(e=>{if(e.status===401)showVault(false);feedback(e.message)})}
+el('switcher').onclick=()=>{mode(!registering);feedback('')};
+el('credentials').onsubmit=async event=>{
+  event.preventDefault();const data=Object.fromEntries(new FormData(event.target));
+  try{if(registering)await api('register','POST',data);await api('login','POST',data);event.target.reset();mode(false);feedback('');await refresh()}catch(e){feedback(e.message)}
+};
+el('leave').onclick=async()=>{try{await api('logout','POST');revision++;page=1;el('query').value='';showVault(false);el('rows').replaceChildren();feedback('')}catch(e){feedback(e.message)}};
+el('query').oninput=()=>{page=1;reload()};el('prev').onclick=()=>{page--;reload()};el('next').onclick=()=>{page++;reload()};
+el('pick').onclick=()=>el('picker').click();
+el('picker').onchange=async e=>{const file=e.target.files[0];if(!file)return;const data=new FormData();data.append('file',file);try{await api('files','POST',data);page=1;el('query').value='';await refresh();feedback('Файл загружен')}catch(err){feedback(err.message)}finally{e.target.value=''}};
+refresh().catch(e=>{showVault(false);if(e.status!==401)feedback(e.message)});
+</script></html>

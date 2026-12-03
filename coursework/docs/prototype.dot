@@ -1,0 +1,5 @@
+digraph P {
+graph [rankdir=TB,pad=.2];node [shape=record,fontname="DejaVu Sans"];
+entry[label="{Вход|Логин • Пароль|Войти / Регистрация}"];reg[label="{Регистрация|Логин • Пароль|Создать аккаунт}"];cab[label="{Мои файлы|Поиск • Загрузить|Имя • Размер • Дата|Скачать / Переименовать / Удалить|Назад • Далее}"];
+entry -> reg;reg -> cab;entry -> cab;
+}

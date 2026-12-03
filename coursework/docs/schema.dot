@@ -1,0 +1,7 @@
+digraph Data {
+ graph [rankdir=TB,bgcolor="white",pad=.22];node [shape=record,fontname="DejaVu Sans",style=filled,fillcolor="#e7f2eb"];
+ users [label="{users|id · PK|login · UNIQUE|salt, digest · BLOB}"];
+ sessions [label="{sessions|token · PK|owner · FK|expires · INTEGER}"];
+ files [label="{files|id · PK|owner · FK|name, uploaded · TEXT|content · BLOB|UNIQUE(owner, name)}"];
+ users -> files [label="1 : N"]; users -> sessions [label="1 : N"];
+}
